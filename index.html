@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-<meta name="app-version" content="0d17c8a35635">
+<meta name="app-version" content="4c58a38a75f9">
 <script>
 (function () {
   if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
@@ -586,6 +586,43 @@ body.art-tip-open #art-tip{display:block}
 .at-def{margin:2px 0}
 .at-def .pos{color:var(--text2);margin-right:6px;font-style:italic}
 
+/* ---------- 复习进度页（Unit × 21 天打卡表） ---------- */
+#prog{
+  position:fixed;inset:0;z-index:62;background:var(--bg);
+  display:flex;flex-direction:column;
+  transform:translateX(100%);visibility:hidden;
+  transition:transform .28s cubic-bezier(.32,.72,0,1), visibility 0s linear .28s;
+}
+body.prog-open #prog{transform:none;visibility:visible;transition:transform .28s cubic-bezier(.32,.72,0,1)}
+.prog-head{
+  flex:0 0 auto;display:flex;align-items:center;gap:14px;
+  padding:12px clamp(16px,5vw,64px) 10px;border-bottom:.5px solid var(--sep);background:var(--bg);
+}
+#prog-back{
+  flex:0 0 auto;border:none;background:none;color:var(--blue);
+  font:600 16px/1 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+  padding:6px 2px;cursor:pointer;-webkit-tap-highlight-color:transparent;
+}
+.prog-meta{display:flex;flex-direction:column;line-height:1.25;min-width:0}
+#prog-range{font-size:11px;letter-spacing:.06em;color:var(--text2)}
+.prog-title{font-size:16px;font-weight:700}
+.prog-wrap{flex:1 1 auto;overflow:auto;overscroll-behavior:contain;padding:10px clamp(12px,4vw,48px) 40px}
+.prog-hint{font-size:12px;color:var(--text2);margin:0 0 8px}
+.prog-tbl{border-collapse:separate;border-spacing:0;font-size:12px}
+.prog-tbl th,.prog-tbl td{
+  border-bottom:.5px solid var(--sep);border-right:.5px solid var(--sep);
+  padding:0;height:30px;text-align:center;font-weight:400;color:var(--text);
+}
+.prog-tbl thead th{position:sticky;top:0;background:var(--bg);z-index:2;color:var(--text2);font-weight:600;height:40px}
+.prog-tbl .c-unit{position:sticky;left:0;background:var(--bg);z-index:3;min-width:52px;font-weight:600;color:var(--text2)}
+.prog-tbl thead .c-unit{z-index:4}
+.prog-tbl .today{background:rgba(0,122,255,.08)}
+.prog-tbl .c-cell{width:34px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.prog-tbl .c-cell .ck{display:block;font-size:15px;font-weight:700;color:var(--blue);opacity:0;transform:scale(.6);transition:opacity .12s,transform .12s}
+.prog-tbl .c-cell.on .ck{opacity:1;transform:none}
+.prog-tbl .c-cell:active{background:var(--blue-tint)}
+
+
 
 /* ---------- 统计面板（底部弹层） ---------- */
 #sheet-scrim{
@@ -767,8 +804,8 @@ body.sync-open #sync{display:flex}
     <span id="sub">加载中…</span>
   </div>
   <div class="topbar-actions">
-    <button id="btn-counts" class="icon-btn" aria-label="显示点击次数" title="显示/隐藏点击次数">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16M4 15h16M10 3L8 21M16 3l-2 18"/></svg>
+    <button id="btn-prog" class="icon-btn" aria-label="复习进度表" title="复习进度（3 周打卡）">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M9 15l2 2 4-4"/></svg>
     </button>
     <button id="btn-defshow" class="icon-btn on" aria-label="显示模式：仅左侧（单词+音标）（点按切换）" title="切换显示模式（左侧单词+音标 / 右侧词性+翻译 / 两侧一起）">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="14" rx="1.5" fill="currentColor" stroke="none"/><rect x="13" y="5" width="8" height="14" rx="1.5"/></svg>
@@ -881,6 +918,21 @@ body.sync-open #sync{display:flex}
   <div id="at-defs" class="at-defs"></div>
 </div>
 
+<!-- 复习进度页：纵轴 Unit 1-29，横轴近 3 周日期，点击打勾 -->
+<div id="prog" aria-hidden="true">
+  <header class="prog-head">
+    <button type="button" id="prog-back">‹ 返回</button>
+    <div class="prog-meta">
+      <span id="prog-range"></span>
+      <span class="prog-title">复习进度</span>
+    </div>
+  </header>
+  <div class="prog-wrap">
+    <p class="prog-hint">点击格子打勾，记录每天复习的 Unit（显示近 3 周）。</p>
+    <div id="prog-body"></div>
+  </div>
+</div>
+
 <!-- 词根词缀气泡窗口 -->
 <div id="root-pop" class="below" aria-hidden="true">
   <div class="rp-head">
@@ -932,7 +984,7 @@ body.sync-open #sync{display:flex}
     try { localStorage.removeItem('__t'); } catch (e) {}
     return true;
   })();
-  var showCounts = lsGet(LS_COUNTS) === '1';
+  var showCounts = false;   /* 顶栏计数按钮已改为「复习进度」页，徽标不再提供开关 */
 
   var clicks = {};
   (function () {
@@ -1799,21 +1851,78 @@ body.sync-open #sync{display:flex}
   }
   btnDefShow.addEventListener('click', cycleDefMode);
 
-  /* ================= 点击次数显示开关（顶栏） ================= */
-  var btnCounts = document.getElementById('btn-counts');
-  function applyCountsBtn() {
-    btnCounts.classList.toggle('on', showCounts);
-    btnCounts.setAttribute('aria-label', showCounts ? '隐藏点击次数' : '显示点击次数');
+  /* ================= 复习进度（顶栏日历按钮） =================
+     纵轴 Unit 1-29，横轴本周一 + 20 天（共 3 周）；点格子手动打勾，只存本机。 */
+  var LS_PROG = 'kaoyan1500.progress.v1';
+  var progEl = document.getElementById('prog');
+  var progBody = document.getElementById('prog-body');
+  var progRange = document.getElementById('prog-range');
+  var progDays = 21;
+  var progStart = null;
+  var progMap = {};
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function dateKey(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function loadProg() { try { progMap = JSON.parse(lsGet(LS_PROG) || '{}') || {}; } catch (e) { progMap = {}; } }
+  function saveProg() { lsSet(LS_PROG, JSON.stringify(progMap)); }
+
+  function buildProg() {
+    loadProg();
+    var now = new Date();
+    var dow = (now.getDay() + 6) % 7;               /* 周一 = 0 */
+    progStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow);
+    var WD = ['一', '二', '三', '四', '五', '六', '日'];
+    var todayKey = dateKey(now);
+    var h = '<table class="prog-tbl"><thead><tr><th class="c-unit"></th>';
+    for (var i = 0; i < progDays; i++) {
+      var d = new Date(progStart.getFullYear(), progStart.getMonth(), progStart.getDate() + i);
+      var k = dateKey(d);
+      h += '<th class="' + (k === todayKey ? 'today' : '') + '">' +
+           (d.getMonth() + 1) + '/' + d.getDate() +
+           '<br><span style="font-weight:400">' + WD[i % 7] + '</span></th>';
+    }
+    h += '</tr></thead><tbody>';
+    for (var u = 1; u <= PAGES; u++) {
+      h += '<tr><th class="c-unit">U' + u + '</th>';
+      for (var j = 0; j < progDays; j++) {
+        var dd = new Date(progStart.getFullYear(), progStart.getMonth(), progStart.getDate() + j);
+        var kk = dateKey(dd);
+        var on = (progMap[kk] && progMap[kk][u]) ? ' on' : '';
+        h += '<td class="c-cell' + on + (kk === todayKey ? ' today' : '') +
+             '" data-d="' + kk + '" data-u="' + u + '"><span class="ck">✓</span></td>';
+      }
+      h += '</tr>';
+    }
+    h += '</tbody></table>';
+    progBody.innerHTML = h;
+    var end = new Date(progStart.getFullYear(), progStart.getMonth(), progStart.getDate() + progDays - 1);
+    progRange.textContent = (progStart.getMonth() + 1) + '/' + progStart.getDate() +
+      ' – ' + (end.getMonth() + 1) + '/' + end.getDate();
   }
-  function setShowCounts(on) {
-    showCounts = on;
-    lsSet(LS_COUNTS, on ? '1' : '0');
-    document.body.classList.toggle('showcounts', on);
-    applyCountsBtn();
-    refreshAllBadges();
-    updateSub();
+
+  function openProg() {
+    buildProg();
+    document.body.classList.add('prog-open');
+    progEl.setAttribute('aria-hidden', 'false');
   }
-  btnCounts.addEventListener('click', function () { setShowCounts(!showCounts); });
+  function closeProg() {
+    document.body.classList.remove('prog-open');
+    progEl.setAttribute('aria-hidden', 'true');
+  }
+
+  progBody.addEventListener('click', function (e) {
+    var td = e.target.closest('.c-cell');
+    if (!td) return;
+    var k = td.getAttribute('data-d'), u = td.getAttribute('data-u');
+    if (!progMap[k]) progMap[k] = {};
+    if (progMap[k][u]) delete progMap[k][u]; else progMap[k][u] = 1;
+    if (!Object.keys(progMap[k]).length) delete progMap[k];
+    td.classList.toggle('on', !!(progMap[k] && progMap[k][u]));
+    saveProg();
+  });
+
+  document.getElementById('btn-prog').addEventListener('click', openProg);
+  document.getElementById('prog-back').addEventListener('click', closeProg);
 
   listEl.addEventListener('click', function (e) {
     var row = e.target.closest('.row');
@@ -2137,6 +2246,7 @@ body.sync-open #sync{display:flex}
 
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
+    if (document.body.classList.contains('prog-open')) { closeProg(); return; }
     if (document.body.classList.contains('art-tip-open')) { closeArtTip(); return; }
     if (document.body.classList.contains('art-open')) { closeArticle(); return; }
     if (document.body.classList.contains('root-open')) closeRootPop();
@@ -2705,10 +2815,8 @@ body.sync-open #sync{display:flex}
   initPhonWidth();
   buildTable();                     /* 首次渲染（全部单词） */
   applyDefShowBtn();
-  applyCountsBtn();
   refreshFavCount();
   updateSub();
-  if (showCounts) document.body.classList.add('showcounts');
   requestAnimationFrame(function () {
     syncTopbarH();
     fillVisible();
