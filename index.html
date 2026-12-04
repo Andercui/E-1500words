@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-<meta name="app-version" content="4c58a38a75f9">
+<meta name="app-version" content="a71dd3f6dc53">
 <script>
 (function () {
   if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
@@ -1009,14 +1009,17 @@ body.sync-open #sync{display:flex}
      数据模型（syncDoc）：
        { v:2, updatedAt, clicksResetAt,
          favs: { <id>: [on(0/1), ts] },                        // 收藏：按时间戳「后写优先」
+         prog: { "<YYYY-MM-DD>|<unit>": [on(0/1), ts] },        // 复习打卡：按格子 LWW
          dev:  { <deviceId>: { t, clicks: { <id>: [c, ts] } } } } // 点击：按设备分桶
      要点：
        · 点击次数按设备分桶累加，各设备只写自己的桶 → 同步/重复导入都不会重复计数
        · 收藏用 LWW（最后操作者生效），因此「取消收藏」也能正确同步到另一台
+       · 复习打卡同样按格子 LWW：取消打勾也能同步到另一台
        · clicksResetAt：清空记录的时间点，早于它的记录一律忽略 */
   var LS_SYNC = 'kaoyan1500.sync.v1';
   var LS_DEVID = 'kaoyan1500.devid.v1';
   var LS_GH = 'kaoyan1500.gh.v1';
+  var LS_PROG = 'kaoyan1500.progress.v1';
   var DEV_ID = (function () {
     var s = lsGet(LS_DEVID);
     if (!s) {
@@ -1027,7 +1030,7 @@ body.sync-open #sync{display:flex}
   })();
 
   function emptyDoc() {
-    return { app: 'kaoyan1500', v: 2, updatedAt: 0, clicksResetAt: 0, favs: {}, dev: {} };
+    return { app: 'kaoyan1500', v: 2, updatedAt: 0, clicksResetAt: 0, favs: {}, prog: {}, dev: {} };
   }
   function persistSyncDoc() { lsSet(LS_SYNC, JSON.stringify(syncDoc)); }
   function ownBucket() {
@@ -1047,6 +1050,7 @@ body.sync-open #sync{display:flex}
     try { var s = lsGet(LS_SYNC); if (s) d = JSON.parse(s); } catch (e) { d = null; }
     if (!d || d.v !== 2) d = emptyDoc();
     if (!d.favs) d.favs = {};
+    if (!d.prog) d.prog = {};
     if (!d.dev) d.dev = {};
     /* 首次启用同步：把本机既有数据迁入「本机分桶」与收藏表 */
     if (!d.dev[DEV_ID]) {
@@ -1059,6 +1063,18 @@ body.sync-open #sync{display:flex}
     }
     var now = Date.now();
     for (var f in favs) { if (favs[f] && !d.favs[f]) d.favs[f] = [1, now]; }
+    /* 本机已有的复习打卡记录（升级前的旧数据）并入同步文档 */
+    try {
+      var lp = JSON.parse(lsGet(LS_PROG) || '{}') || {};
+      for (var ldk in lp) {
+        var lus = lp[ldk] || {};
+        for (var lu in lus) {
+          if (!lus[lu]) continue;
+          var lpk = ldk + '|' + lu;
+          if (!d.prog[lpk]) d.prog[lpk] = [1, now];
+        }
+      }
+    } catch (e) { }
     return d;
   })();
 
@@ -1088,6 +1104,19 @@ body.sync-open #sync{display:flex}
       if (e && e[0]) f[fid] = 1;
     }
     favs = f;
+    /* 复习打卡：只保留 on=1 的格子，并写回本机 LS 作为离线兜底 */
+    var pm = {};
+    for (var pk in syncDoc.prog) {
+      var pe = syncDoc.prog[pk];
+      if (!pe || !pe[0]) continue;
+      var pkSep = pk.indexOf('|');
+      if (pkSep < 0) continue;
+      var pdk = pk.slice(0, pkSep), pdu = pk.slice(pkSep + 1);
+      if (!pm[pdk]) pm[pdk] = {};
+      pm[pdk][pdu] = 1;
+    }
+    progMap = pm;
+    try { lsSet(LS_PROG, JSON.stringify(progMap)); } catch (e) { }
     persist();
     persistFavs();
   }
@@ -1107,6 +1136,14 @@ body.sync-open #sync{display:flex}
         var cur = out.favs[i];
         var ts = Number(e[1]) || 0;
         if (!cur || ts > (Number(cur[1]) || 0)) out.favs[i] = [e[0] ? 1 : 0, ts];
+      }
+      var ps = d.prog || {}, pk2;
+      for (pk2 in ps) {                            /* 复习打卡：同一格 LWW */
+        var pe2 = ps[pk2];
+        if (!pe2) continue;
+        var curP = out.prog[pk2];
+        var tsP = Number(pe2[1]) || 0;
+        if (!curP || tsP > (Number(curP[1]) || 0)) out.prog[pk2] = [pe2[0] ? 1 : 0, tsP];
       }
       var ds = d.dev || {}, dv;
       for (dv in ds) {                             /* 点击：同一设备的桶按词取较大值（只增） */
@@ -1852,8 +1889,8 @@ body.sync-open #sync{display:flex}
   btnDefShow.addEventListener('click', cycleDefMode);
 
   /* ================= 复习进度（顶栏日历按钮） =================
-     纵轴 Unit 1-29，横轴本周一 + 20 天（共 3 周）；点格子手动打勾，只存本机。 */
-  var LS_PROG = 'kaoyan1500.progress.v1';
+     纵轴 Unit 1-29，横轴本周一 + 20 天（共 3 周）；点格子手动打勾。
+     存储：本机 LS（离线兼容）+ syncDoc.prog（按格子 LWW，随云同步上传下载）。 */
   var progEl = document.getElementById('prog');
   var progBody = document.getElementById('prog-body');
   var progRange = document.getElementById('prog-range');
@@ -1863,7 +1900,27 @@ body.sync-open #sync{display:flex}
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
   function dateKey(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
-  function loadProg() { try { progMap = JSON.parse(lsGet(LS_PROG) || '{}') || {}; } catch (e) { progMap = {}; } }
+  /* 本机 LS 打底，再用同步文档覆盖（含 on=0 的取消），云端为准 */
+  function loadProg() {
+    try { progMap = JSON.parse(lsGet(LS_PROG) || '{}') || {}; } catch (e) { progMap = {}; }
+    try {
+      var p = syncDoc.prog || {};
+      for (var k in p) {
+        var e = p[k];
+        if (!e) continue;
+        var i = k.indexOf('|');
+        if (i < 0) continue;
+        var dk = k.slice(0, i), du = k.slice(i + 1);
+        if (e[0]) {
+          if (!progMap[dk]) progMap[dk] = {};
+          progMap[dk][du] = 1;
+        } else if (progMap[dk]) {
+          delete progMap[dk][du];
+          if (!Object.keys(progMap[dk]).length) delete progMap[dk];
+        }
+      }
+    } catch (e2) { }
+  }
   function saveProg() { lsSet(LS_PROG, JSON.stringify(progMap)); }
 
   function buildProg() {
@@ -1917,8 +1974,15 @@ body.sync-open #sync{display:flex}
     if (!progMap[k]) progMap[k] = {};
     if (progMap[k][u]) delete progMap[k][u]; else progMap[k][u] = 1;
     if (!Object.keys(progMap[k]).length) delete progMap[k];
-    td.classList.toggle('on', !!(progMap[k] && progMap[k][u]));
+    var on = !!(progMap[k] && progMap[k][u]);
+    td.classList.toggle('on', on);
     saveProg();
+    /* 写进同步文档（按格子 LWW），再由防抖上传推到 GitHub */
+    try {
+      syncDoc.prog[k + '|' + u] = [on ? 1 : 0, Date.now()];
+      persistSyncDoc();
+      markSyncDirty();
+    } catch (err) { }
   });
 
   document.getElementById('btn-prog').addEventListener('click', openProg);
@@ -2666,6 +2730,7 @@ body.sync-open #sync{display:flex}
     updateSub();
     refreshFavCount();
     if (sheetOpen) { renderSummary(); renderRank(); }
+    if (document.body.classList.contains('prog-open')) buildProg();   /* 复习进度页开着 → 同步后重建 */
     /* 收藏视图下同步到新的收藏集合 → 重建表格（尽量保持滚动位置）。
        但本次会话里刚取消的行的带 .unfav-pending：有它在就先不重建，
        否则 2.5s 后的自动同步会把它立刻删掉，违背「下次进来才消失」的预期。 */
@@ -2695,7 +2760,13 @@ body.sync-open #sync{display:flex}
       }
       parts.push(devs[i] + '#' + (Number(b.t) || 0) + '#' + seg.join(','));
     }
-    return hash32((Number(d.clicksResetAt) || 0) + '|' + favs.join(',') + '|' + parts.join('|'));
+    var pg = d.prog || {}, pgs = Object.keys(pg).sort(), prog = [];
+    for (i = 0; i < pgs.length; i++) {
+      var peS = pg[pgs[i]] || [0, 0];
+      prog.push(pgs[i] + ':' + (peS[0] ? 1 : 0) + ':' + (Number(peS[1]) || 0));
+    }
+    return hash32((Number(d.clicksResetAt) || 0) + '|' + favs.join(',') + '|' + parts.join('|') +
+                  '|' + prog.join(','));
   }
   function netErrText(e) {
     var m = (e && e.message) || String(e || '');
