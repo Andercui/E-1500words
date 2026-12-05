@@ -1,5 +1,5 @@
 /* 1500词 · Service Worker（缓存优先；仅同源） */
-const CACHE = 'kaoyan1500-a51e2c07cc9b';
+const CACHE = 'kaoyan1500-4609d159b4e2';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (e) {
