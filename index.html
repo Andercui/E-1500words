@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-<meta name="app-version" content="8954f66aacb3">
+<meta name="app-version" content="50f612461720">
 <script>
 (function () {
   if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
@@ -419,9 +419,8 @@ body.showcounts .badge:not(:empty){display:inline-block}
   color:inherit;font-size:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
 .note-line .note-rest{
+  /* 与释义同字号同色；不加下划线/点线等任何装饰 */
   color:inherit;font-size:inherit;
-  text-decoration:underline dotted rgba(120,120,128,.45);
-  text-underline-offset:3px;-webkit-text-decoration-skip-ink:none;
 }
 body.shownote .row.has-note .def-line{display:none}
 body.shownote .row.has-note .note-line{display:flex}
