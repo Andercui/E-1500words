@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-<meta name="app-version" content="50f612461720">
+<meta name="app-version" content="68c3a026f84c">
 <script>
 (function () {
   if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
@@ -825,6 +825,8 @@ body.sync-open #sync{display:flex}
   body.shownote .row.has-note .d-phon{line-height:1.4}
   body.shownote .row.has-note .note-line{
     white-space:normal;align-items:flex-start;overflow:visible;line-height:1.4;
+    /* 宽屏禁用气泡：注释行不拦点击，点击穿透到行体用于切换显示模式 */
+    pointer-events:none;cursor:inherit;
   }
   body.shownote .row.has-note .note-txt{
     white-space:normal;overflow:hidden;text-overflow:clip;
@@ -1750,8 +1752,10 @@ body.sync-open #sync{display:flex}
       }
       nt.title = noteText;
       nl.appendChild(nt);
-      /* 注释可能被行数限制截断，点一下看全文（气泡与手机端一致） */
+      /* 窄屏（手机）点注释行 → 气泡看全文；宽屏已两行完整显示，不弹气泡，
+         也不能 stopPropagation（否则会吞掉行的点击，无法切换显示模式）。 */
       nl.addEventListener('click', function (e) {
+        if (window.innerWidth > 600) return;
         e.stopPropagation();
         toggleNotePop(w, nl.getBoundingClientRect());
       });
